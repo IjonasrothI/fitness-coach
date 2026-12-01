@@ -149,6 +149,48 @@ function nextTechnique(t?: Technique): Technique {
   return TECHNIQUE_ORDER[(i + 1) % TECHNIQUE_ORDER.length]!;
 }
 
+/** M9: Übung eines Musters selbst wählen – ähnlich schwere Stufe (bei Bändern passende Stärke). */
+export function chooseExercise(state: PatternState, exerciseId: string, p: Profile): { state: PatternState; change: Change } | null {
+  if (state.step.exerciseId === exerciseId) return null;
+  const blocked = state.blocked.filter((x) => x !== exerciseId);
+  const steps = ladder(state.pattern, p, blocked);
+  const options = steps.filter((x) => x.exerciseId === exerciseId);
+  if (!options.length) return null;
+  // gleiche Bandstufe, sonst die mittlere
+  const target = options.find((x) => x.bandLevel !== undefined && x.bandLevel === state.step.bandLevel) ?? options[Math.floor((options.length - 1) / 2)]!;
+  const next: PatternState = { ...moveTo(state, target), blocked };
+  return {
+    state: next,
+    change: { ruleId: 'F21', what: `${stepLabel(state.step, p)} → ${stepLabel(target, p)}`, why: 'Von dir im Übungspool gewählt.', prev: state, next }
+  };
+}
+
+/** M9: Übung nie mehr vorschlagen (bzw. wieder zulassen). Ist sie gerade aktiv, ähnlich schwere Alternative. */
+export function setExerciseBlocked(state: PatternState, exerciseId: string, block: boolean, p: Profile): { state: PatternState; change: Change } | null {
+  const name = EXERCISE_BY_ID[exerciseId]?.name ?? exerciseId;
+  if (!block) {
+    if (!state.blocked.includes(exerciseId)) return null;
+    const next: PatternState = { ...state, blocked: state.blocked.filter((x) => x !== exerciseId) };
+    return { state: next, change: { ruleId: 'F21', what: `${name} wieder erlaubt`, why: 'Von dir im Übungspool wieder zugelassen.', prev: state, next } };
+  }
+  if (state.blocked.includes(exerciseId)) return null;
+  const blocked = [...state.blocked, exerciseId];
+  if (state.step.exerciseId !== exerciseId) {
+    const next: PatternState = { ...state, blocked };
+    return { state: next, change: { ruleId: 'F21', what: `${name} ausgeschlossen`, why: 'Von dir im Übungspool ausgeschlossen.', prev: state, next } };
+  }
+  const steps = ladder(state.pattern, p, blocked);
+  if (!steps.length) return null; // letzte verfügbare Übung – nicht ausschließen
+  const ref = ladder(state.pattern, p, state.blocked);
+  const pos = stepIndex(ref, state.step) / Math.max(1, ref.length - 1);
+  const target = steps[Math.round(pos * (steps.length - 1))]!;
+  const next: PatternState = { ...moveTo(state, target), blocked };
+  return {
+    state: next,
+    change: { ruleId: 'F21', what: `${name} ausgeschlossen → ${stepLabel(target, p)}`, why: 'Von dir im Übungspool ausgeschlossen, ähnlich schwere Alternative gewählt.', prev: state, next }
+  };
+}
+
 function moveTo(state: PatternState, step: LadderStep): PatternState {
   return { ...state, step, technique: undefined, history: [], underloaded: false };
 }

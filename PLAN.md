@@ -217,6 +217,8 @@ Tests werden automatisch eingeplant, in Deload-Wochen bzw. ausgeruhten Tagen, ni
 | M6 ✅ | Fortschrittsdiagramme, Lernen pro Person, Plateau-Erkennung, Blockwechsel | Langfristige Personalisierung |
 | M7 ✅ | Neuer Kraft-Player: Animationen, Muskelkarte, Zeit-Sätze, Zirkel, Motivationsprofil (siehe 13) | Training macht Spaß, Hürde sinkt |
 | M8 ✅ | Tagesroutinen: Morgen-Mobility nach dem Check-in, lockere Abendroutine (siehe 14) | Konstanz durch tägliche Gewohnheit |
+| M9 ✅ | Anpassbarkeit: Dauer mit Sekunden, Intervalle in Blöcken, Übungspool zum Tauschen, Erinnerungen (siehe 15) | Eigene Einheiten genau planen und erfassen |
+| M10 | Morgen- und Abendroutine inhaltlich überarbeiten (wird separat abgestimmt) | |
 | später | Ernährung (siehe 11), quartalsweise Literatur-Updates | |
 
 Jeder Meilenstein wird mit Unit-Tests für die Engine und einem Test auf dem iPhone abgeschlossen.
@@ -279,4 +281,15 @@ Leitidee: Wer Krafttraining nicht mag, bleibt dran, wenn der Einstieg leicht ist
 - 5 feste Übungen: Liegestütz, Rudern mit Band, Kniebeuge mit Kettlebell, Hüftheben, Unterarmstütz – 2 Runden, 40 s Arbeit / 20 s Pause, ca. 10 min, 3–4 Wdh. Reserve.
 - Austauschbar gegen einfachere Varianten (Liegestütz erhöht, Rudern sitzend, Kniebeuge ohne Gewicht, Ausfallschritt, Seitstütz, Käfer) oder Mobility; höchstens 5 Übungen; Runden (1–3) und Pause einstellbar.
 - Entfällt an Tagen mit Krafttraining (geplant oder erledigt), „Trotzdem starten" möglich. Rote Ampel → nur 1 Runde. Zählt nicht zu den Einheiten pro Woche.
+
+## 15. M9: Anpassbarkeit und Erinnerungen
+
+**Umgesetzt**
+- Ausdauer: Dauer als mm:ss oder h:mm:ss, sekundengenau gespeichert und angezeigt.
+- Intervalle/Tempo als Blöcke: Einlaufen, n × (Zeit oder Distanz, optional Ziel-Pace/Watt) mit Pause (traben/gehen/stehen), Pause nach dem Block, Auslaufen. Vorlagen (4×4, 6×3, 5×1000 m, 8×400 m, 30/15, Pyramide, Tempo) und eigene Vorlagen im Profil.
+- Coach-Vorschläge zeigen die Struktur mit Ziel aus den Zonen und lassen sich anpassen; „Intervalle selbst planen" für den Tag.
+- Eintragen je Intervall (Zeit bei Distanz, Pace bei Zeit, Watt auf dem Rad); Ø der harten Abschnitte, Abfall erstes vs. letztes Drittel, Rückmeldung zur Gleichmäßigkeit (> 5 % Abfall → ruhiger beginnen).
+- Routinen: Pool nach Bereichen gruppiert, Tauschen bevorzugt im gleichen Bereich.
+- Kraft: „Übungen wählen" je Bewegungsmuster – Übung nehmen oder nie vorschlagen, mit Änderungsprotokoll und Rückgängig.
+- Erinnerungen: Kurzbefehle-Automation (Anleitung + Texte zum Kopieren), da iOS-Web-Apps keine zeitgesteuerten Mitteilungen auslösen können. Morgens öffnet die App direkt den Check-in, abends steht die Abendroutine oben.
 

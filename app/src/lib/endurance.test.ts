@@ -198,3 +198,20 @@ describe('Tagesform im Ausdauer-Vorschlag (M4)', () => {
   it('keine Intensität → keine Intervalle', () => expect(suggest(p, 'run', 45, [], [], [csTest], NOW, caps({ noIntensity: true })).type).not.toBe('intervals'));
   it('Knieschmerz → Rad statt Laufen', () => expect(suggest(p, 'run', 45, [], [], [], NOW, caps({ painRegions: ['knee'] })).sport).toBe('bikeOutdoor'));
 });
+
+import { durationMinStr as _durStr, parseDuration as _parseDur } from './endurance';
+describe('Dauer mit Sekunden', () => {
+  it('liest Minuten, mm:ss und h:mm:ss', () => {
+    expect(_parseDur('52')).toBe(3120);
+    expect(_parseDur('52:37')).toBe(3157);
+    expect(_parseDur('1:05:20')).toBe(3920);
+    expect(_parseDur('45.30')).toBe(2730);
+    expect(_parseDur('5:75')).toBeNull();
+    expect(_parseDur('abc')).toBeNull();
+  });
+  it('zeigt Sekunden nur, wenn nötig', () => {
+    expect(_durStr(52)).toBe('52 min');
+    expect(_durStr(3157 / 60)).toBe('52:37 min');
+    expect(_durStr(3920 / 60)).toBe('1:05:20 h');
+  });
+});

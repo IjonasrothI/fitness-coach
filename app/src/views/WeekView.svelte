@@ -99,7 +99,7 @@
     const end = addDays(week.weekStart, 7);
     const s = strength.filter((x) => x.status === 'done' && todayKey(new Date(x.startedAt)) >= week!.weekStart && todayKey(new Date(x.startedAt)) < end).reduce((t, x) => t + strengthMinutes(x), 0);
     const e = endurance.filter((x) => todayKey(new Date(x.date)) >= week!.weekStart && todayKey(new Date(x.date)) < end).reduce((t, x) => t + x.durationMin, 0);
-    return s + e;
+    return Math.round(s + e);
   });
   const STATUS_LABEL: Record<ItemStatus, string> = { done: 'erledigt', missed: 'ausgefallen', today: 'heute', planned: '' };
 </script>

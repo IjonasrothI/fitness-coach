@@ -166,6 +166,40 @@ export const ROUTINE_LABELS: Record<RoutineKind, string> = { morning: 'Morgenrou
 export const routineCatalog = (kind: RoutineKind) => MOBILITY.filter((m) => kind === 'evening' || !m.strength);
 export const animId = (id: string) => MOBILITY_BY_ID[id]?.anim ?? id;
 
+/** M9: Gruppen im Übungspool – getauscht wird bevorzugt innerhalb der Gruppe. */
+export const ROUTINE_GROUPS: Record<string, string> = {
+  mobAnkleRock: 'Sprunggelenk & Wade', mobCalfStretch: 'Sprunggelenk & Wade',
+  mobRockBack: 'Hüfte', mobHipFlexor: 'Hüfte', mobLegSwings: 'Hüfte', mobDeepSquat: 'Hüfte', mobWorldsGreatest: 'Hüfte',
+  mobThoracicRot: 'Wirbelsäule & Rumpf', mobCatCow: 'Wirbelsäule & Rumpf', mobBirdDog: 'Wirbelsäule & Rumpf', mobSideBend: 'Wirbelsäule & Rumpf',
+  mobBandDislocate: 'Schultern', mobWallSlide: 'Schultern', mobArmCircles: 'Schultern',
+  mobBreathing: 'Atmung',
+  rtPushup: 'Drücken', rtPushupIncline: 'Drücken',
+  rtBandRow: 'Ziehen', rtBandRowSeated: 'Ziehen',
+  rtGobletSquat: 'Beine & Po', rtAirSquat: 'Beine & Po', rtSplitSquat: 'Beine & Po', rtBridge: 'Beine & Po',
+  rtPlank: 'Rumpf', rtSidePlank: 'Rumpf', rtDeadBug: 'Rumpf'
+};
+export const groupOf = (id: string) => ROUTINE_GROUPS[id] ?? 'Sonstiges';
+
+/** Pool nach Gruppen (Reihenfolge wie im Katalog), ohne bereits gewählte Übungen */
+export function poolByGroup(kind: RoutineKind, exclude: string[] = []): { group: string; items: MobilityExercise[] }[] {
+  const out: { group: string; items: MobilityExercise[] }[] = [];
+  for (const m of routineCatalog(kind)) {
+    if (exclude.includes(m.id)) continue;
+    const g = groupOf(m.id);
+    let e = out.find((x) => x.group === g);
+    if (!e) out.push((e = { group: g, items: [] }));
+    e.items.push(m);
+  }
+  return out;
+}
+
+/** Tausch-Vorschläge: zuerst gleiche Gruppe, dann der Rest */
+export function swapOptions(kind: RoutineKind, id: string, exclude: string[] = []): { same: MobilityExercise[]; other: MobilityExercise[] } {
+  const all = routineCatalog(kind).filter((m) => m.id !== id && !exclude.includes(m.id));
+  const g = groupOf(id);
+  return { same: all.filter((m) => groupOf(m.id) === g), other: all.filter((m) => groupOf(m.id) !== g) };
+}
+
 const item = (id: string): RoutineItem => ({ id, sec: MOBILITY_BY_ID[id]!.defaultSec });
 
 /** Standard: 8 Übungen, rund 9 Minuten, von unten nach oben, Atmung zum Schluss. */

@@ -110,8 +110,20 @@ export interface Profile {
   motivation?: Motivation;
   /** M8: feste Tagesroutinen (fehlt → Standard) */
   routines?: Partial<Record<RoutineKind, RoutineSetup>>;
+  /** M9: Uhrzeiten für die Kurzbefehl-Erinnerungen und Verhalten beim Öffnen */
+  reminders?: ReminderSetup;
+  /** M9: eigene Intervall-Vorlagen */
+  workoutTemplates?: Workout[];
   createdAt: string;
   updatedAt: string;
+}
+
+export interface ReminderSetup {
+  /** „HH:MM" */
+  morning: string;
+  evening: string;
+  /** Morgens beim Öffnen direkt den Check-in zeigen */
+  openCheckIn: boolean;
 }
 
 export interface WeightEntry {
@@ -313,6 +325,42 @@ export interface EnduranceSession {
   sRpe: number;
   pain?: PainEntry[];
   note?: string;
+  /** M9: Struktur der Einheit (Intervalle/Tempo) und echte Werte je harter Wiederholung */
+  workout?: Workout;
+  splits?: (WorkoutSplit | null)[];
+}
+
+/** Ein Abschnitt: Zeit ODER Distanz, optional mit Ziel */
+export interface WorkoutSegment {
+  sec?: number;
+  m?: number;
+  /** Ziel-Pace s/km (Laufen) */
+  pace?: number;
+  /** Ziel-Watt (Rad) */
+  watt?: number;
+  /** Pausen: traben, gehen, stehen */
+  how?: 'jog' | 'walk' | 'stand';
+}
+/** Wiederholungsblock, z. B. 6 × (3 min hart / 2 min traben) */
+export interface WorkoutBlock {
+  reps: number;
+  work: WorkoutSegment;
+  rest?: WorkoutSegment;
+  /** Pause nach dem Block (vor dem nächsten) */
+  after?: WorkoutSegment;
+}
+export interface Workout {
+  name?: string;
+  warmup?: WorkoutSegment;
+  blocks: WorkoutBlock[];
+  cooldown?: WorkoutSegment;
+}
+/** Tatsächlich gelaufen/gefahren je harter Wiederholung */
+export interface WorkoutSplit {
+  sec?: number;
+  m?: number;
+  pace?: number;
+  watt?: number;
 }
 
 export type TestKind = 'cs' | 'talkRun' | 'ftp20' | 'talkBike';

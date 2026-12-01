@@ -10,7 +10,7 @@
   import { recentSessions } from '../lib/training';
   import { todayReadiness } from '../lib/checkinStore';
   import { app } from '../lib/state.svelte';
-  import { describePlanned } from '../lib/endurance';
+  import { describePlanned, durationMinStr } from '../lib/endurance';
   import { getWeek } from '../lib/weekStore';
   import { getIntervalFormat } from '../lib/progressStore';
   import { todayKey } from '../lib/readiness';
@@ -19,6 +19,9 @@
   import type { EnduranceSession, EnduranceTest, Profile, Sport, StrengthSession, TestKind } from '../lib/types';
   import EnduranceLog from './EnduranceLog.svelte';
   import TestForm from './TestForm.svelte';
+  import WorkoutPlanner from './WorkoutPlanner.svelte';
+  import { loadTodayWorkout, PRESETS, saveTodayWorkout, workoutFor, workoutLines, workoutSeconds, workoutTitle, withTarget, zoneTarget, type TodayWorkout } from '../lib/workout';
+  import type { Workout } from '../lib/types';
 
   let { profile }: { profile: Profile } = $props();
 
@@ -29,9 +32,12 @@
   let planned = $state<PlannedItem | null>(null);
   let deloadWeek = $state(false);
   let intervalFormat = $state(0);
-  let mode = $state<'main' | 'log' | 'test'>('main');
+  let mode = $state<'main' | 'log' | 'test' | 'plan'>('main');
+  /** Eigene/angepasste Einheit für heute */
+  let mine = $state<TodayWorkout | null>(null);
+  let planInit = $state<TodayWorkout | null>(null);
   let testKind = $state<TestKind>('cs');
-  let prefill = $state<{ sport: Sport; type: Suggestion['type']; minutes: number } | undefined>(undefined);
+  let prefill = $state<{ sport: Sport; type: Suggestion['type']; minutes: number; workout?: Workout } | undefined>(undefined);
 
   // svelte-ignore state_referenced_locally
   const sports: Sport[] = (['run', 'bikeOutdoor', 'bikeIndoor'] as Sport[]).filter((s) =>
@@ -52,6 +58,7 @@
     intervalFormat = await getIntervalFormat(profile.id);
     planned = app.plannedEndurance ?? w.days.find((x) => x.date === todayKey())?.items.find((x) => x.kind === 'endurance') ?? null;
     app.plannedEndurance = null;
+    mine = loadTodayWorkout(profile.id, todayKey());
   }
   onMount(refresh);
 
@@ -83,10 +90,40 @@
     return out;
   });
 
+  /** Struktur zum Vorschlag, mit Ziel-Pace/Watt aus den Zonen */
+  function sugWorkout(x: { sport: Sport; type: Suggestion['type']; minutes: number }): Workout | null {
+    const w = workoutFor(x.type, x.minutes, intervalFormat);
+    if (!w) return null;
+    const power = x.sport === 'bikeIndoor' && profile.endurance.bikeIndoorPower;
+    return withTarget(w, zoneTarget(zones(profile, tests, x.sport), x.type, x.sport, power));
+  }
+  let pw = $derived(plannedSug ? sugWorkout(plannedSug) : null);
+  let sw = $derived(sugWorkout(sug));
   function openLog(fromSuggestion: boolean, from: Suggestion = sug) {
-    prefill = fromSuggestion ? { sport: from.sport, type: from.type, minutes: from.minutes } : undefined;
+    prefill = fromSuggestion ? { sport: from.sport, type: from.type, minutes: from.minutes, workout: sugWorkout(from) ?? undefined } : undefined;
     mode = 'log';
     window.scrollTo(0, 0);
+  }
+  function logMine() {
+    if (!mine) return;
+    prefill = { sport: mine.sport, type: mine.type, minutes: Math.round(workoutSeconds(mine.workout) / 60), workout: mine.workout };
+    mode = 'log';
+    window.scrollTo(0, 0);
+  }
+  function openPlan(init?: { sport: Sport; type: Suggestion['type']; minutes: number }) {
+    const w = init ? sugWorkout(init) : null;
+    planInit = mine ?? (init && w ? { sport: init.sport, type: init.type, workout: w } : { sport, type: 'intervals', workout: PRESETS[0]!.make() });
+    mode = 'plan';
+    window.scrollTo(0, 0);
+  }
+  function planClosed(w: TodayWorkout | null) {
+    if (w) { mine = w; saveTodayWorkout(profile.id, todayKey(), w); }
+    mode = 'main';
+    window.scrollTo(0, 0);
+  }
+  function dropMine() {
+    mine = null;
+    saveTodayWorkout(profile.id, todayKey(), null);
   }
   function openTest(k: TestKind) {
     testKind = k;
@@ -94,6 +131,8 @@
     window.scrollTo(0, 0);
   }
   async function closed(saved: boolean) {
+    // Eigene Einheit erledigt → Karte ausblenden
+    if (saved && mine && prefill?.workout === mine.workout) dropMine();
     mode = 'main';
     if (saved) await refresh();
     window.scrollTo(0, 0);
@@ -129,7 +168,9 @@
     k === 'cs' || k === 'talkRun' ? sports.includes('run') : k === 'ftp20' ? profile.endurance.bikeIndoor && profile.endurance.bikeIndoorPower : sports.some((s) => s !== 'run')));
 </script>
 
-{#if mode === 'log'}
+{#if mode === 'plan' && planInit}
+  <WorkoutPlanner {profile} {sports} initial={planInit} onclose={planClosed} />
+{:else if mode === 'log'}
   <EnduranceLog {profile} history={sessions} {prefill} {sports} onclose={closed} />
 {:else if mode === 'test'}
   <TestForm {profile} kind={testKind} onclose={closed} />
@@ -140,12 +181,26 @@
   {#if sports.length === 0}
     <div class="card warn"><p class="small">Im Profil (Ausdauer) ist keine Sportart aktiv.</p></div>
   {:else}
+  {#if mine}
+    <div class="card planned">
+      <h3>Deine Einheit heute</h3>
+      <p class="small muted">{SPORT_LABELS[mine.sport]} · {TYPE_LABELS[mine.type]} · ca. {durationMinStr(Math.round(workoutSeconds(mine.workout) / 60))}</p>
+      <h2>{workoutTitle(mine.workout)}</h2>
+      <ul class="small">{#each workoutLines(mine.workout, mine.sport) as x, i (i)}<li>{x}</li>{/each}</ul>
+      <button class="primary block" onclick={logMine}>Erledigt – eintragen</button>
+      <div class="row">
+        <button class="ghost" onclick={() => openPlan()}>Ändern</button>
+        <button class="ghost" onclick={dropMine}>Verwerfen</button>
+      </div>
+    </div>
+  {/if}
   {#if plannedSug}
     <div class="card planned">
       <h3>Heute geplant</h3>
       <p class="small muted">{SPORT_LABELS[plannedSug.sport]} · {TYPE_LABELS[plannedSug.type]} · {plannedSug.minutes} min{plannedSug.maxKm ? ` · max. ${fmt(plannedSug.maxKm)} km` : ''}</p>
       <h2>{plannedSug.title}</h2>
-      <ul class="small">{#each plannedSug.structure as x (x)}<li>{x}</li>{/each}</ul>
+      <ul class="small">{#each pw ? workoutLines(pw, plannedSug.sport) : plannedSug.structure as x, i (i)}<li>{x}</li>{/each}</ul>
+      {#if pw && !mine}<button class="ghost" onclick={() => openPlan(plannedSug!)}>Intervalle anpassen</button>{/if}
       {#if plannedSug.target}<p class="small target">{plannedSug.target}</p>{/if}
       {#each plannedSug.why as w (w)}<p class="small muted">{w}</p>{/each}
       {#if plannedSug.minutes > 0}<button class="primary block" onclick={() => openLog(true, plannedSug!)}>Erledigt – eintragen</button>{/if}
@@ -163,13 +218,17 @@
     <div class="sug">
       <p class="small muted">{SPORT_LABELS[sug.sport]} · {TYPE_LABELS[sug.type]} · {sug.minutes} min{sug.maxKm ? ` · max. ${fmt(sug.maxKm)} km` : ''}</p>
       <h2>{sug.title}</h2>
-      <ul class="small">{#each sug.structure as x (x)}<li>{x}</li>{/each}</ul>
+      <ul class="small">{#each sw ? workoutLines(sw, sug.sport) : sug.structure as x, i (i)}<li>{x}</li>{/each}</ul>
+      {#if sw}<button class="ghost" onclick={() => openPlan(sug)}>Intervalle anpassen</button>{/if}
       <p class="small target">{sug.target}</p>
       {#each sug.why as w (w)}<p class="small muted">{w}</p>{/each}
     </div>
     {#if sug.minutes > 0}<button class="primary block" onclick={() => openLog(true)}>Erledigt – eintragen</button>{/if}
   </div>
-  <button class="block" onclick={() => openLog(false)}>Andere Einheit eintragen</button>
+  <div class="row">
+    <button class="block" onclick={() => openPlan()}>Intervalle selbst planen</button>
+    <button class="block" onclick={() => openLog(false)}>Einheit eintragen</button>
+  </div>
 
   {#each hints as h (h)}<div class="card warn"><p class="small">{h}</p></div>{/each}
 
@@ -265,8 +324,8 @@
       {#each sessions.slice(0, 15) as s (s.id)}
         <li class="hist">
           <span>
-            <b>{SPORT_LABELS[s.sport]} · {TYPE_LABELS[s.type]}</b><br />
-            <span class="small muted">{new Date(s.date).toLocaleDateString('de-DE')} · {s.durationMin} min{s.distanceKm ? ` · ${fmt(s.distanceKm)} km` : ''}{s.avgHr ? ` · ♥ ${s.avgHr}` : ''}{s.avgPower ? ` · ${s.avgPower} W` : ''} · RPE {s.sRpe}</span>
+            <b>{SPORT_LABELS[s.sport]} · {s.workout ? workoutTitle(s.workout) : TYPE_LABELS[s.type]}</b><br />
+            <span class="small muted">{new Date(s.date).toLocaleDateString('de-DE')} · {durationMinStr(s.durationMin)}{s.distanceKm ? ` · ${fmt(s.distanceKm)} km` : ''}{s.avgHr ? ` · ♥ ${s.avgHr}` : ''}{s.avgPower ? ` · ${s.avgPower} W` : ''} · RPE {s.sRpe}</span>
           </span>
           <button class="ghost" aria-label="Löschen" onclick={() => remove(s)}>✕</button>
         </li>

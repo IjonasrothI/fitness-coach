@@ -1,14 +1,17 @@
 <script lang="ts">
   import Toggle from '../components/Toggle.svelte';
   import { REGION_LABELS } from '../lib/defaults';
-  import { checkRunDistance, longestRun, parsePace, paceStr, SPORT_LABELS, TYPE_LABELS } from '../lib/endurance';
+  import { checkRunDistance, durationInput, durationMinStr, longestRun, parseDuration, parsePace, paceStr, SPORT_LABELS, TYPE_LABELS } from '../lib/endurance';
   import { saveEndurance, type Note } from '../lib/enduranceStore';
-  import type { BodyRegion, EnduranceSession, EnduranceType, Profile, Sport } from '../lib/types';
+  import type { BodyRegion, EnduranceSession, EnduranceType, Profile, Sport, Workout, WorkoutSplit } from '../lib/types';
+  import TimeInput from '../components/TimeInput.svelte';
+  import WorkoutEditor from '../components/WorkoutEditor.svelte';
+  import { pacingNote, PRESETS, segStr, splitPace, splitStats, workoutLines, workoutSeconds, workoutTitle, workReps } from '../lib/workout';
 
   interface Props {
     profile: Profile;
     history: EnduranceSession[];
-    prefill?: { sport: Sport; type: EnduranceType; minutes: number };
+    prefill?: { sport: Sport; type: EnduranceType; minutes: number; workout?: Workout };
     sports: Sport[];
     onclose: (saved: boolean) => void;
   }
@@ -21,7 +24,25 @@
   let type = $state<EnduranceType>(prefill?.type ?? 'easy');
   let date = $state(today);
   // svelte-ignore state_referenced_locally
-  let duration = $state<number | null>(prefill?.minutes ?? null);
+  let durationText = $state(prefill?.workout ? durationInput(workoutSeconds(prefill.workout) / 60) : prefill?.minutes ? String(prefill.minutes) : '');
+  // M9: Struktur und Werte je Intervall
+  // svelte-ignore state_referenced_locally
+  let workout = $state<Workout | null>(prefill?.workout ? $state.snapshot(prefill.workout) as Workout : null);
+  let editStructure = $state(false);
+  let splits = $state<WorkoutSplit[]>([]);
+  let reps = $derived(workout ? workReps(workout) : []);
+  $effect(() => {
+    // Anzahl der Eingabefelder an die Struktur anpassen, Werte behalten
+    const n = reps.length;
+    if (splits.length !== n) splits = Array.from({ length: n }, (_, i) => splits[i] ?? {});
+  });
+  let stats = $derived(workout ? splitStats(workout, splits) : null);
+  function startStructure() {
+    workout = PRESETS.find((x) => x.type === (type === 'tempo' ? 'tempo' : 'intervals') && (x.sports === 'all' || x.sports.includes(sport)))!.make();
+    editStructure = true;
+  }
+  let durSec = $derived(parseDuration(durationText));
+  let duration = $derived(durSec ? durSec / 60 : null);
   let distance = $state<number | null>(null);
   let avgHr = $state<number | null>(null);
   let maxHrV = $state<number | null>(null);
@@ -40,6 +61,7 @@
   let confirmLong = $state(false);
 
   const types: EnduranceType[] = ['easy', 'long', 'tempo', 'intervals', 'recovery'];
+  let hard = $derived(type === 'intervals' || type === 'tempo');
   let ref = $derived(longestRun(history, profile).km);
   let runCheck = $derived(sport === 'run' && distance ? checkRunDistance(distance, ref) : null);
   let pace = $derived(sport === 'run' && distance && duration ? (duration * 60) / distance : null);
@@ -49,7 +71,7 @@
 
   async function save() {
     errors = [];
-    if (!duration || duration < 5 || duration > 600) errors.push('Dauer in Minuten eintragen (5–600).');
+    if (!durSec || durSec < 60 || durSec > 36000) errors.push('Dauer eintragen, z. B. 52:37 oder 1:05:20.');
     if (sport === 'run' && (!distance || distance <= 0 || distance > 100)) errors.push('Distanz in km eintragen.');
     if (avgHr && (avgHr < 60 || avgHr > 220)) errors.push('Ø-Puls unplausibel.');
     if (maxHrV && (maxHrV < 100 || maxHrV > 230)) errors.push('Max-Puls unplausibel.');
@@ -59,17 +81,23 @@
       if (!confirmLong) errors.push('Bitte bestätige den sehr langen Lauf.');
     }
     if (errors.length) return;
+    const st = workout ? splitStats(workout, splits) : null;
+    const hasSplits = !!st && st.count > 0;
     const isToday = date === today;
     const s: EnduranceSession = {
       id: crypto.randomUUID(), profileId: profile.id,
       date: isToday ? new Date().toISOString() : new Date(`${date}T12:00:00`).toISOString(),
       sport, type, durationMin: duration!, distanceKm: num(distance), avgHr: num(avgHr), maxHr: num(maxHrV),
       avgPower: sport === 'bikeIndoor' ? num(avgPower) : undefined,
-      intervalPaceSec: ip ?? undefined, intervalPower: num(intervalPower),
+      intervalPaceSec: st?.avgPace ?? ip ?? undefined, intervalPower: st?.avgWatt ?? num(intervalPower),
+      workout: hard && workout ? $state.snapshot(workout) : undefined,
+      splits: hard && hasSplits ? $state.snapshot(splits).map((x) => (Object.keys(x).length ? x : null)) : undefined,
       hrSecondHalf: num(hr2), elevationM: sport === 'bikeOutdoor' ? num(elevation) : undefined,
       sRpe, pain: painOn ? [{ region: painRegion, score: painScore }] : undefined, note: note || undefined
     };
-    result = await saveEndurance(profile, s);
+    const notes = await saveEndurance(profile, s);
+    const pn = hard && st ? pacingNote(st) : null;
+    result = pn ? [...notes, pn] : notes;
     window.scrollTo(0, 0);
   }
 </script>
@@ -105,13 +133,14 @@
 
     <div class="grid2">
       <label class="field"><span>Datum</span><input type="date" bind:value={date} max={today} /></label>
-      <label class="field"><span>Dauer (min)</span><input type="number" inputmode="numeric" bind:value={duration} /></label>
+      <label class="field"><span>Dauer (mm:ss oder h:mm:ss)</span><input type="text" inputmode="decimal" placeholder="45:30" bind:value={durationText} /></label>
     </div>
     <div class="grid2">
       <label class="field"><span>Distanz (km){sport === 'run' ? '' : ' – optional'}</span><input type="number" inputmode="decimal" step="0.01" bind:value={distance} /></label>
       <label class="field"><span>Ø-Puls</span><input type="number" inputmode="numeric" bind:value={avgHr} /></label>
     </div>
-    {#if pace}<p class="small muted">Ø-Pace {paceStr(pace)}</p>{/if}
+    {#if durationText && !durSec}<p class="small warn">Dauer als mm:ss oder h:mm:ss, z. B. 52:37.</p>
+    {:else if duration}<p class="small muted">{durationMinStr(duration)}{pace ? ` · Ø-Pace ${paceStr(pace)}` : ''}</p>{/if}
 
     {#if runCheck && runCheck.level !== 'ok'}
       <div class="card warn">
@@ -125,11 +154,51 @@
     {#if sport === 'bikeIndoor' && profile.endurance.bikeIndoorPower}
       <label class="field"><span>Ø-Leistung (Watt)</span><input type="number" inputmode="numeric" bind:value={avgPower} /></label>
     {/if}
-    {#if type === 'intervals' || type === 'tempo'}
-      {#if sport === 'run'}
-        <label class="field"><span>Ø-Pace der harten Abschnitte (mm:ss)</span><input type="text" inputmode="decimal" placeholder="4:20" bind:value={intervalPace} /></label>
-      {:else if sport === 'bikeIndoor' && profile.endurance.bikeIndoorPower}
-        <label class="field"><span>Ø-Watt der harten Abschnitte</span><input type="number" inputmode="numeric" bind:value={intervalPower} /></label>
+    {#if hard}
+      <h2>Intervalle</h2>
+      {#if !workout}
+        <p class="small muted">Trag die Struktur ein, dann kannst du jedes Intervall einzeln erfassen.</p>
+        <button class="block" onclick={startStructure}>Struktur eintragen</button>
+        {#if sport === 'run'}
+          <label class="field"><span>Oder nur Ø-Pace der harten Abschnitte (mm:ss)</span><input type="text" inputmode="decimal" placeholder="4:20" bind:value={intervalPace} /></label>
+        {:else if sport === 'bikeIndoor' && profile.endurance.bikeIndoorPower}
+          <label class="field"><span>Oder nur Ø-Watt der harten Abschnitte</span><input type="number" inputmode="numeric" bind:value={intervalPower} /></label>
+        {/if}
+      {:else}
+        <div class="card">
+          <b>{workoutTitle(workout)}</b>
+          <ul class="small wl">{#each workoutLines(workout, sport) as x, i (i)}<li>{x}</li>{/each}</ul>
+          <button class="ghost" onclick={() => (editStructure = !editStructure)}>{editStructure ? 'Struktur fertig' : 'Struktur ändern'}</button>
+        </div>
+        {#if editStructure}
+          <WorkoutEditor bind:workout {sport} power={sport === 'bikeIndoor' && profile.endurance.bikeIndoorPower} />
+        {:else}
+          <p class="small muted">{sport === 'run' ? 'Optional: je Intervall Zeit (bei Distanz) oder Pace (bei Zeit) eintragen – z. B. aus der Uhr.' : 'Optional: Ø-Watt je Intervall eintragen.'}</p>
+          <div class="splits">
+            {#each reps as r, i (i)}
+              {@const sp = splits[i]}
+              {#if sp}
+                <div class="split">
+                  <span class="small n">{i + 1}. {segStr(r.seg)}</span>
+                  {#if sport === 'run' && r.seg.m}
+                    <TimeInput label="Zeit" bind:value={sp.sec} placeholder="3:45" small />
+                  {:else if sport === 'run'}
+                    <TimeInput label="Pace /km" kind="pace" bind:value={sp.pace} placeholder="4:30" small />
+                  {:else}
+                    <label class="field small"><span>Watt</span><input type="number" inputmode="numeric" bind:value={sp.watt} /></label>
+                  {/if}
+                  {#if sport === 'run'}
+                    {@const p = splitPace(sp, r.seg)}
+                    <span class="small muted pace">{p ? paceStr(p) : ''}</span>
+                  {/if}
+                </div>
+              {/if}
+            {/each}
+          </div>
+          {#if stats && stats.count}
+            <p class="small"><b>Ø {stats.avgPace ? paceStr(stats.avgPace) : `${stats.avgWatt} W`}</b>{stats.fade !== undefined ? ` · Abfall ${Math.round(stats.fade * 100)} %` : ''}</p>
+          {/if}
+        {/if}
       {/if}
     {/if}
     <details>
@@ -181,5 +250,11 @@
   .rpe { display: flex; align-items: baseline; gap: 10px; }
   .lbl { display: block; font-size: 14px; color: var(--muted); font-weight: 600; margin: 12px 0 6px; }
   .save { margin-top: 24px; min-height: 56px; }
+  .wl { padding-left: 20px; margin: 6px 0; }
+  .splits { display: flex; flex-direction: column; gap: 2px; }
+  .split { display: grid; grid-template-columns: 1fr 110px 80px; gap: 8px; align-items: end; border-bottom: 1px solid var(--line); }
+  .split .n { padding-bottom: 14px; }
+  .split .pace { padding-bottom: 14px; text-align: right; }
+  .split :global(.field) { margin: 6px 0; }
   .rule { font-size: 12px; background: var(--surface-2); padding: 1px 6px; border-radius: 6px; }
 </style>

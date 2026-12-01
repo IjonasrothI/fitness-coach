@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import ExerciseChooser from './ExerciseChooser.svelte';
   import { fmt } from '../lib/derive';
   import { EXERCISE_BY_ID, MUSCLE_LABELS, PATTERNS, PATTERN_BY_ID, TECHNIQUE_LABELS } from '../lib/exercises';
   import { todayReadiness } from '../lib/checkinStore';
@@ -39,6 +40,7 @@
     changes = await recentChanges(profile.id, 10);
     await replan();
   }
+  let choosing = $state(false);
   onMount(() => {
     app.strengthMinutes = null;
     void refresh();
@@ -98,6 +100,9 @@
   const minuteOptions = [...new Set([20, 30, 45, 60, profile.availability.typicalMinutes, minutes])].sort((a, b) => a - b);
 </script>
 
+{#if choosing}
+  <ExerciseChooser {profile} onclose={async () => { choosing = false; await refresh(); window.scrollTo(0, 0); }} />
+{:else}
 <main>
   <h1>Kraft</h1>
 
@@ -183,7 +188,10 @@
     <button class="primary block" onclick={start} disabled={starting || !sp?.plan.length || ready?.caps.hardStop}>{ready?.caps.noTraining && !ready.caps.hardStop ? 'Trotzdem starten' : 'Training starten'}</button>
   </div>
 
-  <button class="block" onclick={() => { app.library = true; window.scrollTo(0, 0); }}>Alle Übungen ansehen</button>
+  <div class="row">
+    <button class="block" onclick={() => { choosing = true; window.scrollTo(0, 0); }}>Übungen wählen</button>
+    <button class="block" onclick={() => { app.library = true; window.scrollTo(0, 0); }}>Alle Übungen ansehen</button>
+  </div>
 
   <h2>Einstufung</h2>
   <p class="small muted">Findet für jedes Bewegungsmuster die Variante, bei der du in 8–20 Wdh. ans Limit kommst. Am besten Unter- und Oberkörper an verschiedenen Tagen, ausgeruht.</p>
@@ -246,6 +254,7 @@
   <p class="small muted">Alles, was du bei „Klappt nicht" eingegeben hast – zum Teilen, damit der Übungskatalog verbessert werden kann.</p>
   <button class="block" onclick={exportFeedback}>Rückmeldungen teilen</button>
 </main>
+{/if}
 
 <style>
   .mins { display: grid; grid-template-columns: repeat(auto-fit, minmax(56px, 1fr)); gap: 8px; margin-bottom: 12px; }

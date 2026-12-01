@@ -5,7 +5,7 @@ import { db, getMeta, plain, setMeta, type CoachDB } from './db';
 import type { Readiness } from './readiness';
 import { PATTERNS } from './exercises';
 import {
-  buildSession, calibrationDue, initialState, progress, swapAfterFeedback, updateRirOffset, type Change
+  buildSession, calibrationDue, chooseExercise, initialState, progress, setExerciseBlocked, swapAfterFeedback, updateRirOffset, type Change
 } from './strength';
 import { chooseFormat, newRecords, shapePlan, type PR } from './formats';
 import type {
@@ -233,6 +233,20 @@ export async function giveFeedback(
   await d.patternStates.put(plain(r.state));
   const [entry] = await logChanges(p.id, [r.change], undefined, d);
   return { state: r.state, entry: entry! };
+}
+
+/** M9: Übung im Pool wählen oder ausschließen – mit Eintrag im Änderungsprotokoll. */
+export async function editPattern(
+  p: Profile, pattern: PatternId, action: { choose: string } | { block: string; on: boolean }, d: CoachDB = db
+): Promise<PatternState | null> {
+  const states = await ensureStates(p, d);
+  const st = states.find((x) => x.pattern === pattern);
+  if (!st) return null;
+  const r = 'choose' in action ? chooseExercise(st, action.choose, p) : setExerciseBlocked(st, action.block, action.on, p);
+  if (!r) return null;
+  await d.patternStates.put(plain(r.state));
+  await logChanges(p.id, [r.change], undefined, d);
+  return r.state;
 }
 
 /** Änderung rückgängig machen (F21): vorherigen Zustand wiederherstellen. */

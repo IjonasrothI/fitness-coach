@@ -1,7 +1,7 @@
 <script lang="ts">
   import ExerciseAnim from '../components/ExerciseAnim.svelte';
   import Toggle from '../components/Toggle.svelte';
-  import { animId, defaultSetup, MAX_EVENING, MOBILITY_BY_ID, minutesLabel, ROUTINE_LABELS, routineCatalog, routineSeconds, routineSequence, routineSetup } from '../lib/mobility';
+  import { animId, defaultSetup, groupOf, MAX_EVENING, poolByGroup, swapOptions, MOBILITY_BY_ID, minutesLabel, ROUTINE_LABELS, routineCatalog, routineSeconds, routineSequence, routineSetup } from '../lib/mobility';
   import { app } from '../lib/state.svelte';
   import type { Profile, RoutineItem, RoutineKind } from '../lib/types';
 
@@ -15,6 +15,18 @@
   let restSec = $state(start.restSec ?? 6);
   let open = $state<string | null>(null);
   let adding = $state(false);
+  let swapping = $state<string | null>(null);
+  let pool = $derived(poolByGroup(kind, items.map((x) => x.id)));
+  let swaps = $derived(swapping ? swapOptions(kind, swapping, items.map((x) => x.id)) : null);
+  function swap(i: number, id: string) {
+    const old = items[i]!;
+    const ex = MOBILITY_BY_ID[id]!;
+    // Zeit übernehmen, außer bei Wechsel einseitig ↔ beidseitig
+    const sec = MOBILITY_BY_ID[old.id]?.unilateral === ex.unilateral ? old.sec : ex.defaultSec;
+    items[i] = { id, sec };
+    swapping = null;
+    open = null;
+  }
 
   let available = $derived(routineCatalog(kind).filter((m) => !items.some((x) => x.id === m.id)));
   let total = $derived(routineSeconds(routineSequence(items, rounds), kind === 'evening' ? restSec : undefined));
@@ -63,11 +75,12 @@
         <li>
           <div class="head">
             <button class="name" onclick={() => (open = open === it.id ? null : it.id)} aria-expanded={open === it.id}>
-              <b>{ex.name}</b><span class="small muted">{ex.area}</span>
+              <b>{ex.name}</b><span class="small muted">{groupOf(it.id) === ex.area ? ex.area : `${groupOf(it.id)} · ${ex.area}`}</span>
             </button>
             <div class="order">
               <button aria-label="{ex.name} nach oben" disabled={i === 0} onclick={() => move(i, -1)}>↑</button>
               <button aria-label="{ex.name} nach unten" disabled={i === items.length - 1} onclick={() => move(i, 1)}>↓</button>
+              <button aria-label="{ex.name} tauschen" aria-expanded={swapping === it.id} class:on={swapping === it.id} onclick={() => (swapping = swapping === it.id ? null : it.id)}>⇄</button>
               <button aria-label="{ex.name} entfernen" onclick={() => remove(i)}>✕</button>
             </div>
           </div>
@@ -76,6 +89,24 @@
             <span>{it.sec} s{ex.unilateral ? ' je Seite' : ''}</span>
             <button aria-label="länger" onclick={() => setSec(i, 15)}>+</button>
           </div>
+          {#if swapping === it.id && swaps}
+            <div class="swap">
+              <p class="small"><b>Tauschen gegen</b> {swaps.same.length ? `(gleicher Bereich: ${groupOf(it.id)})` : ''}</p>
+              {#each swaps.same as m (m.id)}
+                <button class="addrow" onclick={() => swap(i, m.id)}><span><b>{m.name}</b><br /><span class="small muted">{m.short}</span></span><span class="plus">⇄</span></button>
+              {:else}
+                <p class="small muted">Im Pool gibt es keine Alternative für diesen Bereich.</p>
+              {/each}
+              {#if swaps.other.length}
+                <details>
+                  <summary class="small">Andere Bereiche ({swaps.other.length})</summary>
+                  {#each swaps.other as m (m.id)}
+                    <button class="addrow" onclick={() => swap(i, m.id)}><span><b>{m.name}</b><br /><span class="small muted">{groupOf(m.id)} · {m.short}</span></span><span class="plus">⇄</span></button>
+                  {/each}
+                </details>
+              {/if}
+            </div>
+          {/if}
           {#if open === it.id}
             <ExerciseAnim id={animId(it.id)} label={ex.name} />
             <ul class="cues small">{#each ex.cues as c (c)}<li>{c}</li>{/each}</ul>
@@ -85,10 +116,13 @@
     </ol>
     {#if adding && !full}
       <h3>Übung hinzufügen</h3>
-      {#each available as m (m.id)}
-        <button class="addrow" onclick={() => add(m.id)}>
-          <span><b>{m.name}</b><br /><span class="small muted">{m.area} · {m.short}</span></span><span class="plus">+</span>
-        </button>
+      {#each pool as g (g.group)}
+        <p class="small grp">{g.group}</p>
+        {#each g.items as m (m.id)}
+          <button class="addrow" onclick={() => add(m.id)}>
+            <span><b>{m.name}</b><br /><span class="small muted">{m.area} · {m.short}</span></span><span class="plus">+</span>
+          </button>
+        {/each}
       {/each}
       <button class="ghost" onclick={() => (adding = false)}>Schließen</button>
     {:else if full}
@@ -137,5 +171,9 @@
   .addrow { display: flex; justify-content: space-between; align-items: center; width: 100%; text-align: left; margin: 6px 0; gap: 8px; }
   .plus { font-size: 22px; color: var(--accent); }
   .warn { color: var(--warn); }
+  .order button.on { border-color: var(--accent); background: var(--accent-soft); }
+  .swap { background: var(--surface-2); border-radius: 10px; padding: 8px 10px; margin-top: 8px; }
+  .swap summary { color: var(--accent); font-weight: 600; cursor: pointer; margin: 6px 0; }
+  .grp { margin: 14px 0 2px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; font-size: 12px; }
   .save { min-height: 56px; margin-top: 16px; }
 </style>

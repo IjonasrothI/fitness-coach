@@ -218,7 +218,7 @@ export function weeklyStats(
     const st = strength.filter((s) => s.status === 'done' && s.kind === 'strength' && inWeek(s.startedAt));
     const en = endurance.filter((s) => inWeek(s.date));
     const strengthMin = st.reduce((a, s) => a + (s.finishedAt ? Math.max(1, Math.round((t(s.finishedAt) - t(s.startedAt)) / 60000)) : s.plannedMinutes), 0);
-    const enduranceMin = en.reduce((a, s) => a + s.durationMin, 0);
+    const enduranceMin = Math.round(en.reduce((a, s) => a + s.durationMin, 0));
     const hardSets = st.reduce((a, s) => a + s.sets.filter((x) => isHardSet(x.reps, x.rir, rirOffset)).length, 0);
     const load = st.reduce((a, s) => a + (s.sRpe ?? 0) * s.plannedMinutes, 0) + en.reduce((a, s) => a + s.sRpe * s.durationMin, 0);
     let planned = 0;

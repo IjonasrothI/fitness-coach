@@ -1,3 +1,8 @@
+<script lang="ts" module>
+  /** Tag, an dem der Check-in schon automatisch geöffnet wurde */
+  let autoOpenedDay = '';
+</script>
+
 <script lang="ts">
   import { GOAL_LABELS, REGION_LABELS } from '../lib/defaults';
   import { ageOn, clearance, deloadEveryWeeks, fmt, maxHr, rescreenDue, weeklyMinutes } from '../lib/derive';
@@ -17,6 +22,7 @@
   import RoutineCard from '../components/RoutineCard.svelte';
   import { routineForToday, routineSetup } from '../lib/mobility';
   import { getRoutineLog } from '../lib/routineStore';
+  import { isEvening, reminderSetup, shouldOpenCheckIn } from '../lib/reminders';
 
   let { profile }: { profile: Profile } = $props();
 
@@ -70,8 +76,26 @@
     ready = today ? readiness(today, history, profile) : null;
     cardKey++;
     loaded = true;
+    evening = isEvening(reminderSetup(profile));
+    loadedDay = todayKey();
+    // Morgens direkt in den Check-in (einmal je Tag, nicht nach „Abbrechen")
+    if (shouldOpenCheckIn(reminderSetup(profile), !!today) && autoOpenedDay !== loadedDay) {
+      autoOpenedDay = loadedDay;
+      formOpen = true;
+    }
   }
-  onMount(loadCheckIn);
+  let evening = $state(false);
+  let loadedDay = '';
+  onMount(() => {
+    void loadCheckIn();
+    // App kommt aus dem Hintergrund zurück (z. B. am nächsten Morgen) → neu laden
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible' || formOpen || app.routine || app.session) return;
+      if (todayKey() !== loadedDay || isEvening(reminderSetup(profile)) !== evening) void loadCheckIn();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  });
 
   async function override(on: boolean) {
     if (!today) return;
@@ -173,7 +197,11 @@
 
   {#if loaded}
     {#key cardKey}
-      <RoutineCard {profile} kind="morning" {ready} hasCheckIn={!!today} onedit={() => (editRoutine = 'morning')} />
+      {#if evening}
+        <RoutineCard {profile} kind="evening" {ready} restDay={eveningRest} hasCheckIn={!!today} onedit={() => (editRoutine = 'evening')} />
+      {:else}
+        <RoutineCard {profile} kind="morning" {ready} hasCheckIn={!!today} onedit={() => (editRoutine = 'morning')} />
+      {/if}
     {/key}
   {/if}
 
@@ -223,7 +251,11 @@
 
   {#if loaded}
     {#key cardKey}
-      <RoutineCard {profile} kind="evening" {ready} restDay={eveningRest} hasCheckIn={!!today} onedit={() => (editRoutine = 'evening')} />
+      {#if evening}
+        <RoutineCard {profile} kind="morning" {ready} hasCheckIn={!!today} onedit={() => (editRoutine = 'morning')} />
+      {:else}
+        <RoutineCard {profile} kind="evening" {ready} restDay={eveningRest} hasCheckIn={!!today} onedit={() => (editRoutine = 'evening')} />
+      {/if}
     {/key}
   {/if}
 

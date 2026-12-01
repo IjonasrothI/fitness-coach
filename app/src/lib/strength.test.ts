@@ -232,3 +232,32 @@ describe('Rückmeldung an den Leiter-Enden', () => {
     expect(swapAfterFeedback(state(p, 'hPush', first.exerciseId), 'tooHard', p)).toBeNull();
   });
 });
+
+import { chooseExercise, setExerciseBlocked } from './strength';
+import { swapOptions, poolByGroup } from './mobility';
+describe('M9: Übungen selbst wählen', () => {
+  it('Wahl im Pool setzt die Übung und entsperrt sie', () => {
+    const p = profile();
+    const st = { ...state(p, 'squat', 'gobletSquat'), blocked: ['splitSquat'] };
+    const r = chooseExercise(st, 'splitSquat', p)!;
+    expect(r.state.step.exerciseId).toBe('splitSquat');
+    expect(r.state.blocked).not.toContain('splitSquat');
+    expect(r.change.why).toMatch(/gewählt/);
+    expect(chooseExercise(r.state, 'splitSquat', p)).toBeNull();
+  });
+  it('Ausschließen der aktiven Übung wählt eine Alternative', () => {
+    const p = profile();
+    const st = state(p, 'squat', 'gobletSquat');
+    const r = setExerciseBlocked(st, 'gobletSquat', true, p)!;
+    expect(r.state.blocked).toContain('gobletSquat');
+    expect(r.state.step.exerciseId).not.toBe('gobletSquat');
+    const back = setExerciseBlocked(r.state, 'gobletSquat', false, p)!;
+    expect(back.state.blocked).not.toContain('gobletSquat');
+  });
+  it('Routinen: Tausch zuerst im gleichen Bereich', () => {
+    const o = swapOptions('evening', 'rtPushup', ['rtBandRow']);
+    expect(o.same.map((x) => x.id)).toEqual(['rtPushupIncline']);
+    expect(o.other.some((x) => x.id === 'rtBandRow')).toBe(false);
+    expect(poolByGroup('morning').every((g) => g.items.every((m) => !m.strength))).toBe(true);
+  });
+});

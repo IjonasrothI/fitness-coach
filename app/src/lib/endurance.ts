@@ -45,6 +45,29 @@ export function parsePace(text: string): number | null {
   const sec = Number(m[1]) * 60 + Number(m[2]);
   return sec >= 150 && sec <= 900 ? sec : null;
 }
+/** Dauer-Eingabe: „52" (Minuten), „52:37" (mm:ss) oder „1:05:20" (h:mm:ss) → Sekunden */
+export function parseDuration(text: string): number | null {
+  const t = text.trim().replace(/[.,]/g, ':');
+  if (!t) return null;
+  const parts = t.split(':');
+  if (parts.length > 3 || parts.some((x) => !/^\d{1,3}$/.test(x))) return null;
+  const n = parts.map(Number);
+  if (n.length === 1) return n[0]! * 60;
+  if (n.slice(1).some((x) => x > 59)) return null;
+  return n.length === 2 ? n[0]! * 60 + n[1]! : n[0]! * 3600 + n[1]! * 60 + n[2]!;
+}
+/** Dauer anzeigen: „52 min", „52:37 min", „1:05:20 h" */
+export function durationMinStr(minutes: number): string {
+  const sec = Math.round(minutes * 60);
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+  const pad = (x: number) => String(x).padStart(2, '0');
+  if (h) return `${h}:${pad(m)}:${pad(s)} h`;
+  return s ? `${m}:${pad(s)} min` : `${m} min`;
+}
+/** Eingabefeld vorbelegen */
+export function durationInput(minutes: number): string {
+  return durationMinStr(minutes).replace(/ (min|h)$/, '');
+}
 const speedToPace = (mps: number) => 1000 / mps;
 const paceToSpeed = (secPerKm: number) => 1000 / secPerKm;
 

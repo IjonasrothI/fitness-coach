@@ -80,6 +80,7 @@ p { margin: 0 0 10px; }
 }
 .card.accent { background: var(--accent-soft); border-color: transparent; }
 .card.warn { background: var(--warn-soft); border-color: transparent; }
+p.warn { color: var(--warn); }
 .card.danger { background: var(--danger-soft); border-color: transparent; }
 
 button, .btn {

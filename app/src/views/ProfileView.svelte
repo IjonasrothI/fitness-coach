@@ -4,6 +4,7 @@
   import { app } from '../lib/state.svelte';
   import { MOTIVATION_LABELS } from '../lib/formats';
   import type { AnchorKey, Profile } from '../lib/types';
+  import ReminderSettings from '../components/ReminderSettings.svelte';
 
   let { profile }: { profile: Profile } = $props();
 
@@ -34,6 +35,7 @@
       </li>
     {/each}
   </ul>
+  <ReminderSettings {profile} />
 </main>
 
 <style>

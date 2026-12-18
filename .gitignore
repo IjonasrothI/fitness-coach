@@ -3,8 +3,8 @@
 /dist/
 
 node_modules/
-app/dist/
-app/dev-dist/
+archiv/app/dist/
+archiv/app/dev-dist/
 .DS_Store
 .claude/
 *.local
